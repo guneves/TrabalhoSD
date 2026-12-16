@@ -220,8 +220,3 @@ mesclagem componente a componente).
 - Se um **processo** reiniciar (relógios voltam a zero), o monitor detecta o novo `run_id` e
   inicia uma nova época. O jeito recomendado de recomeçar é o botão **Reiniciar execução**
   (`POST /api/reset`), que zera todos juntos numa nova geração e descarta mensagens antigas.
-
-## Apresentação
-
-O roteiro com falas e tempos está em `ROTEIRO.md`. Os slides estão no Canva e as mídias de
-reserva (capturas e vídeos) ficam em `apresentacao/midia/`.
