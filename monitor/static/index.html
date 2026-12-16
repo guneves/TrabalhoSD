@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relógios Lógicos · Monitor</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb;
+    --past: #15803d; --future: #b91c1c; --conc: #7c3aed;
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 24px 10px;
+           background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  .demobar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%;
+             padding-top: 9px; border-top: 1px dashed var(--line); }
+  .sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
+  main { padding: 20px 24px 60px; display: grid; gap: 18px; max-width: 1600px; margin: 0 auto; }
+  main > *, .two > * { min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .card h2 { font-size: 14px; margin: 0 0 12px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  .card h2 .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  button, a.btn { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+           border: 1px solid #d1d5db; background: #fff; color: var(--ink); text-decoration: none; display: inline-block; }
+  button:hover, a.btn:hover { background: #f3f4f6; }
+  button:disabled { opacity: .45; cursor: not-allowed; background: #fff; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button.primary:hover { background: #374151; }
+  button.go { background: #16a34a; border-color: #16a34a; color: #fff; font-weight: 650; padding: 6px 14px; font-size: 13.5px; }
+  button.go:hover { background: #15803d; }
+  button.go:disabled { background: #16a34a; opacity: .6; cursor: default; }
+  button.pair { font-family: var(--mono); font-weight: 600; }
+  button.pair.causal:not(:disabled) { border-color: #86efac; background: #f0fdf4; }
+  button.pair.conc:not(:disabled) { border-color: #c4b5fd; background: #f5f3ff; }
+  button.toggled { background: var(--ink); color: #fff; border-color: var(--ink); }
+  #scnStatus { font-size: 12.5px; color: var(--muted); max-width: 520px; }
+  #scnStatus.running { color: #b45309; font-weight: 600; }
+  #scnStatus.done { color: #15803d; font-weight: 600; }
+  #scnStatus.error { color: #b91c1c; font-weight: 600; }
+  label.toggle { font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .muted { color: var(--muted); }
+
+  /* processos */
+  #procs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .proc { border-top: 4px solid var(--c); }
+  .proc .head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .proc .name { font-weight: 700; font-size: 16px; }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: #f3f4f6; color: var(--muted); }
+  .badge.on { background: #dcfce7; color: #166534; }
+  .badge.off { background: #fee2e2; color: #991b1b; }
+  .clocks { display: flex; gap: 18px; align-items: flex-end; margin-bottom: 12px; }
+  .clocks .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .clocks .lam { font: 600 28px/1 var(--mono); }
+  .vcells { display: flex; gap: 3px; }
+  .vcells span { font: 600 15px/1 var(--mono); padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; min-width: 32px; text-align: center; }
+  .vcells span.own { border-color: var(--c); background: color-mix(in srgb, var(--c) 12%, white); }
+  .proc .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  /* diagrama */
+  #diagramWrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #fcfcfd; position: relative; }
+  svg text { font-family: system-ui, sans-serif; }
+  .ev { cursor: pointer; }
+  .ev:hover circle.node { stroke-width: 4; }
+  .transit { animation: dashmove .9s linear infinite; }
+  @keyframes dashmove { to { stroke-dashoffset: -22; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12.5px; color: var(--muted); margin-top: 10px; align-items: center; }
+  .legend svg { vertical-align: middle; }
+  #tip { position: fixed; pointer-events: none; background: #111827; color: #f9fafb; padding: 8px 10px; border-radius: 7px;
+         font-size: 12px; line-height: 1.5; z-index: 20; display: none; max-width: 380px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+  #tip .mono { font-size: 11.5px; }
+
+  .two { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; }
+  @media (max-width: 1000px) { .two { grid-template-columns: 1fr; } }
+
+  /* causalidade */
+  .sel { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-bottom: 12px; align-items: baseline; }
+  .sel .tag { font-weight: 700; }
+  .pairnote { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+  .pairnote b { font-family: var(--mono); }
+  .verdict { padding: 12px 14px; border-radius: 8px; margin: 10px 0; font-size: 14px; }
+  .verdict.hb { background: #ecfdf5; border: 1px solid #a7f3d0; }
+  .verdict.cc { background: #f5f3ff; border: 1px solid #ddd6fe; }
+  .verdict.eq { background: #f3f4f6; border: 1px solid var(--line); }
+  .verdict b { font-size: 15px; }
+  table.cmp { border-collapse: collapse; font-family: var(--mono); font-size: 12.5px; margin-top: 6px; }
+  table.cmp td, table.cmp th { border: 1px solid var(--line); padding: 4px 9px; text-align: center; }
+  table.cmp th { background: #f9fafb; font-weight: 600; font-family: system-ui, sans-serif; }
+  td.lt { color: var(--past); font-weight: 700; } td.gt { color: var(--future); font-weight: 700; }
+
+  /* cálculo do evento */
+  .calcs { display: grid; gap: 10px; margin-top: 12px; }
+  .calcs.both { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 1300px) { .calcs.both { grid-template-columns: 1fr; } }
+  .calc { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fafafa; }
+  .calc .calc-h { font-size: 13px; margin-bottom: 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+  .calc .rule { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .calc .row { font-family: var(--mono); font-size: 13px; padding: 3px 0; overflow-x: auto; white-space: nowrap; }
+  .calc .row .k { display: inline-block; min-width: 76px; color: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; }
+  .calc .take { color: #b91c1c; font-weight: 800; background: #fee2e2; border-radius: 3px; padding: 0 2px; }
+  .calc .own { text-decoration: underline 2px; text-underline-offset: 3px; font-weight: 800; }
+  .calc .msg { font-size: 12.5px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+  .calc sub { font-size: .75em; }
+
+  /* validação */
+  .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .checks li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; }
+  .ok { color: #15803d; font-weight: 700; } .bad { color: #b91c1c; font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .stats div { background: #f9fafb; border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
+  .stats .v { font: 600 18px/1.2 var(--mono); }
+  .stats .k { font-size: 11.5px; color: var(--muted); }
+  .examples button { font-family: var(--mono); font-size: 11.5px; margin: 0 6px 6px 0; }
+
+  /* terminal */
+  #term { background: #0f172a; color: #cbd5e1; font: 12.5px/1.55 var(--mono); padding: 12px 14px; border-radius: 8px;
+          height: 320px; overflow: auto; white-space: pre; margin: 0; }
+
+  /* tabela */
+  .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  select { font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 6px; border: 1px solid #d1d5db; background: #fff; }
+  .tablewrap { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table.events { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  table.events th { position: sticky; top: 0; background: #f9fafb; text-align: left; font-weight: 600;
+                    padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.events td { padding: 6px 10px; border-bottom: 1px solid #f1f2f4; white-space: nowrap; }
+  table.events tr { cursor: pointer; }
+  table.events tr:hover td { background: #f9fafb; }
+  table.events tr.selA td { background: #eef2ff; } table.events tr.selB td { background: #fef3c7; }
+  .type { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; }
+  .type.internal { background: #f3f4f6; color: #374151; }
+  .type.send { background: #dbeafe; color: #1e40af; }
+  .type.receive { background: #fce7f3; color: #9d174d; }
+  .vec b { color: #b91c1c; }
+  td.content { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+
+  /* modo apresentação */
+  body.pres { font-size: 17px; }
+  body.pres #tableCard, body.pres #termCard { display: none; }
+  body.pres main { max-width: none; }
+  body.pres header h1 { font-size: 20px; }
+  body.pres .card h2 { font-size: 17.5px; }
+  body.pres .card h2 .hint { font-size: 14px; }
+  body.pres button, body.pres a.btn, body.pres select { font-size: 14.5px; }
+  body.pres button.go { font-size: 16px; }
+  body.pres #scnStatus { font-size: 14.5px; }
+  body.pres .mono { font-size: 14.5px; }
+  body.pres .clocks .lam { font-size: 36px; }
+  body.pres .vcells span { font-size: 19px; }
+  body.pres .verdict { font-size: 16.5px; }
+  body.pres .verdict b { font-size: 18px; }
+  body.pres table.cmp { font-size: 15.5px; }
+  body.pres .calc .row { font-size: 15.5px; }
+  body.pres .calc .calc-h { font-size: 15px; }
+  body.pres .legend { font-size: 14.5px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Relógios Lógicos — Lamport &amp; Vetorial</h1>
+    <div class="sub" id="status">conectando ao monitor…</div>
+  </div>
+  <div class="spacer"></div>
+  <a class="btn" href="/codigo" target="_blank" rel="noopener">Código ↗</a>
+  <button id="btnPres" onclick="togglePres()" title="atalho: tecla P">Modo apresentação</button>
+
+  <div class="demobar">
+    <button class="go" id="btnScenario" onclick="startScenario()" title="atalho: tecla G">▶ Cenário guiado</button>
+    <button class="pair causal" data-label="a → b" data-key="1" onclick="showPair(this.dataset.label)" disabled>Mostrar a → b</button>
+    <button class="pair causal" data-label="a → d" data-key="2" onclick="showPair(this.dataset.label)" disabled>Mostrar a → d</button>
+    <button class="pair conc" data-label="a ∥ c" data-key="3" onclick="showPair(this.dataset.label)" disabled>Mostrar a ∥ c</button>
+    <span id="scnStatus"></span>
+    <div class="spacer"></div>
+    <label class="toggle">velocidade
+      <select id="speed">
+        <option value="lenta">lenta</option>
+        <option value="normal" selected>normal</option>
+        <option value="rapida">rápida</option>
+      </select>
+    </label>
+    <div class="sep"></div>
+    <button onclick="setAutoAll(false)">Pausar todos</button>
+    <button onclick="setAutoAll(true)">Retomar todos</button>
+    <button id="btnReset" onclick="resetRun()" title="zera os relógios de todos os processos e descarta mensagens em trânsito (atalho: tecla R)">Reiniciar execução</button>
+  </div>
+</header>
+
+<main>
+  <section id="procs"></section>
+
+  <section class="card">
+    <h2>Diagrama espaço-tempo <span class="hint">eixo horizontal = valor do relógio de Lamport · clique em dois eventos para comparar</span></h2>
+    <div class="filters">
+      <label class="toggle"><input type="checkbox" id="showVec" checked> mostrar vetores</label>
+      <label class="toggle"><input type="checkbox" id="follow" checked> acompanhar eventos novos</label>
+      <button onclick="clearSel()">Limpar seleção</button>
+    </div>
+    <div id="diagramWrap"><svg id="diagram"></svg></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <h2>Análise de causalidade <span class="hint">entre dois eventos selecionados (A e B)</span></h2>
+      <div id="causal"><p class="muted">Clique em um evento no diagrama ou na tabela para selecionar <b>A</b>; clique em outro para selecionar <b>B</b>.
+        Com A selecionado, o diagrama destaca seu passado causal, seu futuro causal e os eventos concorrentes,
+        e este painel mostra o <b>cálculo</b> da regra de Lamport e do vetor naquele evento.</p></div>
+    </div>
+    <div class="card">
+      <h2>Validação automática <span class="hint" id="valTime"></span>
+        <span style="flex:1"></span><button onclick="runValidation()">Validar agora</button></h2>
+      <div id="validation" class="muted">aguardando eventos…</div>
+    </div>
+  </section>
+
+  <section class="card" id="termCard">
+    <h2>Saída dos processos <span class="hint">mesmo formato dos logs de <span class="mono">docker compose logs -f p1 p2 p3</span> · últimas 60 linhas</span></h2>
+    <pre id="term"></pre>
+  </section>
+
+  <section class="card" id="tableCard">
+    <h2>Registro de eventos <span class="hint" id="evCount"></span></h2>
+    <div class="filters">
+      <select id="fProc"><option value="">Todos os processos</option></select>
+      <select id="fType">
+        <option value="">Todos os tipos</option>
+        <option value="internal">Interno</option>
+        <option value="send">Envio</option>
+        <option value="receive">Recebimento</option>
+      </select>
+      <span class="muted">mais recentes primeiro · componentes do vetor alterados pelo evento em <b style="color:#b91c1c">vermelho</b></span>
+    </div>
+    <div class="tablewrap">
+      <table class="events">
+        <thead><tr>
+          <th>Evento</th><th>Processo</th><th>Tipo</th><th>Mensagem</th><th>Conteúdo</th>
+          <th>Lamport (antes → depois)</th><th>Vetor antes</th><th>Vetor depois</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+const PALETTE = ["#2563eb", "#ea580c", "#059669", "#db2777", "#7c3aed", "#0891b2", "#ca8a04", "#4b5563"];
+const TERM_PALETTE = ["#60a5fa", "#fb923c", "#34d399", "#f472b6", "#a78bfa", "#22d3ee", "#facc15", "#cbd5e1"];
+const TYPE_PT = { internal: "Interno", send: "Envio", receive: "Recebimento" };
+const TYPE_LOG = { internal: "INTERNO", send: "ENVIO", receive: "RECEBIMENTO" };
+const TYPE_LOG_COLOR = { internal: "#94a3b8", send: "#93c5fd", receive: "#f9a8d4" };
+const STATUS_PT = { idle: "cenário não iniciado", running: "executando", done: "concluído", error: "erro" };
+const color = p => PALETTE[(p - 1) % PALETTE.length];
+
+const events = [];           // ordem de chegada ao monitor
+const byId = new Map();
+const recvByMsg = new Map(); // msg_id -> [eventos de recebimento]
+let procs = [];              // estado vindo de /api/processes
+let selA = null, selB = null;
+let lastValidatedCount = -1;
+let epoch = null;
+let scrollToSel = false;
+let ann = null;              // anotações do cenário guiado (/api/annotations)
+let annPrevStatus = null, annSig = "", pendingPair = null, userPicked = false;
+const HELP = document.getElementById("causal").innerHTML;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const vecStr = v => "[" + v.join(",") + "]";
+const isPres = () => document.body.classList.contains("pres");
+
+function vecRel(a, b) {
+  let le = true, ge = true;
+  for (let k = 0; k < a.length; k++) { if (a[k] > b[k]) le = false; if (a[k] < b[k]) ge = false; }
+  if (le && ge) return "equal";
+  if (le) return "before";
+  if (ge) return "after";
+  return "concurrent";
+}
+
+function vecHtml(v, ref) {  // destaca componentes diferentes de ref
+  return '<span class="vec mono">[' + v.map((x, k) => ref && ref[k] !== x ? `<b>${x}</b>` : x).join(",") + "]</span>";
+}
+
+function flash(msg) { $("status").textContent = msg; }
+
+// ------------------------------------------------------------------ rede
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+const postJSON = (path, body) => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+
+function resetLocal() {
+  events.length = 0; byId.clear(); recvByMsg.clear();
+  selA = selB = null; lastValidatedCount = -1; pendingPair = null; annSig = "";
+  $("validation").classList.add("muted");
+  $("validation").textContent = "aguardando eventos…";
+  $("valTime").textContent = "";
+}
+
+async function pollEvents() {
+  try {
+    let data = await api(`/api/events?since=${events.length}`);
+    const reset = epoch !== null && data.epoch !== epoch;
+    if (reset) {
+      // nova época (reinício): descarta o estado local e recarrega tudo
+      resetLocal();
+      data = await api("/api/events?since=0");
+    }
+    epoch = data.epoch;
+    for (const e of data.events) {
+      if (byId.has(e.id)) continue;
+      events.push(e); byId.set(e.id, e);
+      if (e.type === "receive") {
+        if (!recvByMsg.has(e.msg_id)) recvByMsg.set(e.msg_id, []);
+        recvByMsg.get(e.msg_id).push(e);
+      }
+    }
+    $("status").textContent = `${events.length} eventos · ${procs.length || "?"} processos · época ${epoch} · atualizado ${new Date().toLocaleTimeString("pt-BR")}`;
+    if (data.events.length || reset) renderAll();
+    tryPending();
+  } catch (err) {
+    $("status").textContent = "monitor indisponível: " + err.message;
+  }
+}
+
+async function pollProcs() {
+  try { procs = await api("/api/processes"); renderProcs(); } catch (_) {}
+}
+
+async function control(pid, action, body) {
+  try {
+    await postJSON(`/api/control/${pid}/${action}`, body);
+    setTimeout(pollEvents, 150); pollProcs();
+  } catch (err) { console.error(err); flash("erro: " + err.message); }
+}
+const setAutoAll = on => procs.forEach(p => control(p.process, "auto", { enabled: on }));
+
+async function resetRun() {
+  $("btnReset").disabled = true;
+  try {
+    await postJSON("/api/reset");
+    resetLocal(); ann = null;
+    renderAll(); renderDemoBar();
+    await pollEvents(); pollProcs(); pollAnn();
+    flash("execução reiniciada: relógios zerados em todos os processos (modo automático pausado)");
+  } catch (err) { flash("erro ao reiniciar: " + err.message); }
+  finally { $("btnReset").disabled = false; }
+}
+
+// ------------------------------------------------------------------ velocidade
+async function loadSpeed() {
+  if (document.activeElement === $("speed")) return;
+  try { const r = await api("/api/speed"); if (r && r.preset) $("speed").value = r.preset; } catch (_) {}
+}
+$("speed").onchange = async () => {
+  const preset = $("speed").value;
+  try { await postJSON("/api/speed", { preset }); flash(`velocidade: ${$("speed").selectedOptions[0].text}`); pollProcs(); }
+  catch (err) { flash("erro ao mudar velocidade: " + err.message); loadSpeed(); }
+};
+
+// ------------------------------------------------------------------ cenário guiado
+const annValid = () => ann && epoch !== null && ann.epoch === epoch;
+const annPair = label => annValid() ? (ann.pairs || []).find(p => p.label === label) || null : null;
+const pairReady = p => p && byId.has(p.a) && byId.has(p.b);
+
+async function startScenario() {
+  $("btnScenario").disabled = true;
+  try {
+    const r = await fetch("/api/scenario/demo", { method: "POST" });
+    if (r.status === 409) { flash("o cenário já está em execução"); return; }
+    if (!r.ok) throw new Error(await r.text());
+    $("follow").checked = true;
+    annPrevStatus = "running";       // garante a seleção automática de a → b ao terminar
+    userPicked = false;              // ...a menos que o apresentador clique em algo antes
+    clearSel();
+    pollAnn();
+  } catch (err) { flash("erro ao iniciar o cenário: " + err.message); $("btnScenario").disabled = false; }
+}
+
+async function pollAnn() {
+  try { ann = await api("/api/annotations"); } catch (_) { ann = null; renderDemoBar(); return; }
+  if (annPrevStatus === "running" && ann.status === "done" && !userPicked) pendingPair = "a → b";
+  annPrevStatus = ann.status;
+  const sig = JSON.stringify([ann.epoch, ann.labels, epoch]);
+  if (sig !== annSig) { annSig = sig; renderDiagram(); renderCausal(); }
+  renderDemoBar();
+  tryPending();
+}
+
+function tryPending() {
+  if (!pendingPair) return;
+  const p = annPair(pendingPair);
+  if (pairReady(p)) { pendingPair = null; select(p.a, p.b); }
+}
+
+function showPair(label) {
+  const p = annPair(label);
+  if (pairReady(p)) select(p.a, p.b);
+}
+
+function renderDemoBar() {
+  const st = ann ? ann.status : null;
+  const btn = $("btnScenario");
+  btn.disabled = st === "running";
+  btn.textContent = st === "running" ? "⏳ Cenário em execução…" : "▶ Cenário guiado";
+  const s = $("scnStatus");
+  s.className = st || "";
+  s.textContent = !ann ? "" : st === "idle" ? STATUS_PT.idle
+    : ann.step && /^(concluído|erro)/i.test(ann.step) ? ann.step
+    : `${STATUS_PT[st] || st}${ann.step ? " — " + ann.step : ""}`;
+  for (const b of document.querySelectorAll("button.pair")) {
+    const p = annPair(b.dataset.label);
+    b.disabled = !pairReady(p);
+    b.title = (p ? p.text || p.label : "rode o cenário guiado para habilitar") + ` (atalho: tecla ${b.dataset.key})`;
+  }
+}
+
+// ------------------------------------------------------------------ modo apresentação
+function applyPres(on) {
+  document.body.classList.toggle("pres", on);
+  $("btnPres").classList.toggle("toggled", on);
+  try { localStorage.setItem("presMode", on ? "1" : "0"); } catch (_) {}
+}
+function togglePres() { applyPres(!isPres()); renderAll(); }
+document.addEventListener("keydown", ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName)) return;
+  const k = ev.key.toLowerCase();
+  if (k === "p") togglePres();
+  else if (k === "escape") clearSel();
+  else if (k === "g" && !$("btnScenario").disabled) startScenario();
+  else if (k === "r" && !$("btnReset").disabled) resetRun();
+  else if (k === "1") showPair("a → b");
+  else if (k === "2") showPair("a → d");
+  else if (k === "3") showPair("a ∥ c");
+  else return;
+  ev.preventDefault();
+});
+
+// ------------------------------------------------------------------ processos
+function renderProcs() {
+  const fp = $("fProc");
+  if (fp.options.length - 1 !== procs.length) {
+    fp.innerHTML = '<option value="">Todos os processos</option>' + procs.map(p => `<option value="${p.process}">P${p.process}</option>`).join("");
+  }
+  $("procs").innerHTML = procs.map(p => {
+    const c = color(p.process);
+    if (!p.online) return `<div class="card proc" style="--c:${c}"><div class="head"><span class="name">P${p.process}</span>
+      <span class="badge off">offline</span></div><p class="muted">contêiner inacessível</p></div>`;
+    const cells = p.vector.map((x, k) => `<span class="${k === p.process - 1 ? "own" : ""}" title="V${p.process}[${k + 1}]">${x}</span>`).join("");
+    const sends = p.peers.map(q => `<button onclick="control(${p.process},'send',{to:[${q}]})">Enviar → P${q}</button>`).join("");
+    return `<div class="card proc" style="--c:${c}">
+      <div class="head"><span class="dot" style="background:${c}"></span><span class="name">P${p.process}</span>
+        <span class="badge ${p.auto ? "on" : ""}">${p.auto ? "automático" : "pausado"}</span>
+        <span class="muted" style="margin-left:auto;font-size:12px">${p.events} eventos</span></div>
+      <div class="clocks">
+        <div><div class="k">Lamport L${p.process}</div><div class="lam">${p.lamport}</div></div>
+        <div><div class="k">Vetor V${p.process}</div><div class="vcells">${cells}</div></div>
+      </div>
+      <div class="actions">
+        <button onclick="control(${p.process},'internal')">Evento interno</button>${sends}
+        <button onclick="control(${p.process},'send',{to:[]})">Multicast</button>
+        <button onclick="control(${p.process},'auto',{enabled:${!p.auto}})">${p.auto ? "Pausar" : "Retomar"}</button>
+      </div></div>`;
+  }).join("");
+}
+
+// ------------------------------------------------------------------ diagrama
+function relationTo(e) {
+  if (!selA) return null;
+  if (e.id === selA.id) return "self";
+  const r = vecRel(e.vector_after, selA.vector_after);
+  return r === "before" ? "past" : r === "after" ? "future" : r === "concurrent" ? "conc" : "equal";
+}
+
+function renderDiagram() {
+  const showVec = $("showVec").checked, pres = isPres();
+  const nproc = Math.max(procs.length, ...events.map(e => e.process), 3);
+  const step = showVec ? (pres ? 62 : 46) : (pres ? 44 : 32);
+  const gap = showVec ? (pres ? 132 : 104) : (pres ? 100 : 76);
+  const top = showVec ? (pres ? 108 : 94) : (pres ? 78 : 66);
+  const left = pres ? 72 : 64, nodeR = pres ? 9.5 : 7.5;
+  const vecFont = pres ? 12.5 : 9.5, axisFont = pres ? 13 : 10, laneFont = pres ? 18 : 14;
+  const maxL = Math.max(0, ...events.map(e => e.lamport_after));
+  const W = left + (maxL + 2) * step, H = top + (nproc - 1) * gap + (showVec ? 52 : 36);
+  const X = L => left + L * step, Y = p => top + (p - 1) * gap;
+  const wrap = $("diagramWrap");
+  const atEnd = wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 30;
+  const axisY = pres ? 20 : 17;
+
+  let s = `<defs>${Array.from({ length: nproc }, (_, i) =>
+    `<marker id="ah${i + 1}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+       <path d="M0,0 L10,5 L0,10 z" fill="${color(i + 1)}"/></marker>`).join("")}
+    <marker id="ahg" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9ca3af"/></marker></defs>`;
+
+  // grade de Lamport
+  const tickEvery = maxL > 200 ? 10 : maxL > 80 ? 5 : 1;
+  for (let L = 0; L <= maxL + 1; L++) {
+    if (L % tickEvery) continue;
+    s += `<line x1="${X(L)}" y1="${axisY + 7}" x2="${X(L)}" y2="${H - 10}" stroke="#eef0f3"/>
+          <text x="${X(L)}" y="${axisY}" font-size="${axisFont}" fill="#9ca3af" text-anchor="middle">${L}</text>`;
+  }
+  s += `<text x="8" y="${axisY}" font-size="${axisFont}" fill="#9ca3af">L =</text>`;
+  for (let p = 1; p <= nproc; p++) {
+    s += `<line x1="${left - 14}" y1="${Y(p)}" x2="${W}" y2="${Y(p)}" stroke="${color(p)}" stroke-opacity=".35" stroke-width="2"/>
+          <text x="10" y="${Y(p) + 5}" font-size="${laneFont}" font-weight="700" fill="${color(p)}">P${p}</text>`;
+  }
+
+  // mensagens
+  const faded = e => selA && relationTo(e) === "conc";
+  const lastL = {};
+  for (const e of events) lastL[e.process] = Math.max(lastL[e.process] || 0, e.lamport_after);
+  for (const e of events) {
+    if (e.type !== "send") continue;
+    const recvs = recvByMsg.get(e.msg_id) || [];
+    for (const r of recvs) {
+      const op = faded(e) || faded(r) ? .18 : .85;
+      s += `<line x1="${X(e.lamport_after)}" y1="${Y(e.process)}" x2="${X(r.lamport_after)}" y2="${Y(r.process)}"
+             stroke="${color(e.process)}" stroke-width="${pres ? 2.2 : 1.6}" stroke-opacity="${op}" marker-end="url(#ah${e.process})"/>`;
+    }
+    // mensagens em trânsito: seta tracejada animada + ponto viajando até o destinatário
+    for (const t of (e.to || []).filter(t => !recvs.some(r => r.process === t))) {
+      const x1 = X(e.lamport_after), y1 = Y(e.process);
+      const x2 = Math.max(X((lastL[t] || 0) + 1), x1 + step), y2 = Y(t);
+      s += `<line class="transit" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#9ca3af"
+             stroke-width="${pres ? 2 : 1.5}" stroke-dasharray="6 5" marker-end="url(#ahg)"><title>${esc(e.msg_id)} em trânsito para P${t}</title></line>
+            <circle r="${pres ? 5 : 4}" fill="${color(e.process)}" opacity=".9"><animateMotion dur="1.4s" repeatCount="indefinite" path="M${x1},${y1} L${x2},${y2}"/></circle>`;
+    }
+  }
+
+  // rótulos do cenário guiado (a, b, c, d)
+  const labelOf = new Map();
+  if (annValid()) for (const [k, id] of Object.entries(ann.labels || {})) if (id) labelOf.set(id, k);
+  let badges = "";
+
+  // eventos
+  for (const e of events) {
+    const c = color(e.process), x = X(e.lamport_after), y = Y(e.process);
+    const rel = relationTo(e);
+    const fill = e.type === "send" ? c : e.type === "receive" ? "#fff" : "#e5e7eb";
+    const rr = nodeR + 5.5;
+    let ring = "";
+    if (rel === "past") ring = `<circle cx="${x}" cy="${y}" r="${rr}" fill="none" stroke="var(--past)" stroke-width="2.5"/>`;
+    if (rel === "future") ring = `<circle cx="${x}" cy="${y}" r="${rr}" fill="none" stroke="var(--future)" stroke-width="2.5"/>`;
+    if (rel === "conc") ring = `<circle cx="${x}" cy="${y}" r="${rr}" fill="none" stroke="var(--conc)" stroke-width="2" stroke-dasharray="3 3"/>`;
+    const isA = selA && e.id === selA.id, isB = selB && e.id === selB.id;
+    if (isA || isB) ring += `<circle cx="${x}" cy="${y}" r="${rr + 2}" fill="none" stroke="#111827" stroke-width="3"/>
+       <text x="${x + rr}" y="${y - rr}" font-size="${pres ? 15 : 12}" font-weight="800" fill="#111827">${isA ? "A" : "B"}</text>`;
+    const vecLabel = showVec ? `<text x="${x}" y="${e.lamport_after % 2 ? y + (pres ? 34 : 28) : y - (pres ? 23 : 19)}" font-size="${vecFont}"
+       font-family="ui-monospace,Consolas,monospace" fill="#4b5563" text-anchor="middle">${vecStr(e.vector_after)}</text>` : "";
+    s += `<g class="ev" data-id="${esc(e.id)}" opacity="${rel === "conc" && !isB ? .45 : 1}">${ring}
+      <circle class="node" cx="${x}" cy="${y}" r="${nodeR}" fill="${fill}" stroke="${c}" stroke-width="2.5"/>${vecLabel}</g>`;
+
+    const lab = labelOf.get(e.id);
+    if (lab) {
+      // o selo vai para o lado oposto ao rótulo do vetor (acima em L par, abaixo em L ímpar)
+      const br = pres ? 15 : 12, bx = x - (pres ? 26 : 21);
+      const below = showVec && e.lamport_after % 2 === 0, off = pres ? 38 : 32;
+      const by = below ? y + off : y - off;
+      badges += `<g pointer-events="none"><line x1="${x}" y1="${below ? y + nodeR : y - nodeR}" x2="${bx}" y2="${below ? by - br : by + br}" stroke="#111827" stroke-width="1.3"/>
+        <circle cx="${bx}" cy="${by}" r="${br}" fill="#111827" stroke="#fff" stroke-width="2"/>
+        <text x="${bx}" y="${by + (pres ? 6 : 5)}" font-size="${pres ? 18 : 15}" font-weight="800" fill="#fff" text-anchor="middle">${esc(lab)}</text></g>`;
+    }
+  }
+  s += badges;
+
+  const svg = $("diagram");
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  svg.innerHTML = s;
+  if (scrollToSel && selA) {
+    const xs = [selA, selB].filter(Boolean).map(e => X(e.lamport_after));
+    wrap.scrollLeft = (Math.min(...xs) + Math.max(...xs)) / 2 - wrap.clientWidth / 2;
+    scrollToSel = false;
+  } else if ($("follow").checked && atEnd) wrap.scrollLeft = wrap.scrollWidth;
+
+  $("legend").innerHTML = `
+    <span><svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="#e5e7eb" stroke="#374151" stroke-width="2"/></svg> interno</span>
+    <span><svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="#374151" stroke="#374151" stroke-width="2"/></svg> envio</span>
+    <span><svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="#fff" stroke="#374151" stroke-width="2"/></svg> recebimento</span>
+    <span><svg width="28" height="10"><line class="transit" x1="0" y1="5" x2="28" y2="5" stroke="#9ca3af" stroke-dasharray="6 5" stroke-width="1.5"/></svg> em trânsito</span>
+    ${labelOf.size ? `<span><svg width="18" height="18"><circle cx="9" cy="9" r="8" fill="#111827"/><text x="9" y="13" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">a</text></svg> eventos do cenário guiado</span>` : ""}
+    ${selA ? `<span style="border-left:1px solid var(--line);padding-left:16px"><b style="color:var(--past)">◯</b> passado causal de A (V &lt; V(A))</span>
+    <span><b style="color:var(--future)">◯</b> futuro causal de A (V(A) &lt; V)</span>
+    <span><b style="color:var(--conc)">◌</b> concorrente com A (A ∥ e)</span>` : ""}`;
+}
+
+// tooltip + seleção no diagrama
+$("diagram").addEventListener("mousemove", ev => {
+  const g = ev.target.closest(".ev"); const tip = $("tip");
+  if (!g) { tip.style.display = "none"; return; }
+  const e = byId.get(g.dataset.id);
+  if (!e) return;
+  let peer = "";
+  if (e.type === "send") peer = ` → ${e.to.map(t => "P" + t).join(", ")}${e.multicast ? " (multicast)" : ""}`;
+  if (e.type === "receive") peer = ` ← P${e.sender} (L<sub>m</sub>=${e.msg_lamport}, V<sub>m</sub>=${vecStr(e.msg_vector)})`;
+  tip.innerHTML = `<b>${esc(e.id)}</b> · ${TYPE_PT[e.type]}${e.msg_id ? " · " + esc(e.msg_id) : ""}${peer}<br>
+    ${esc(e.content)}<br>
+    <span class="mono">L: ${e.lamport_before} → ${e.lamport_after}<br>V: ${vecStr(e.vector_before)} → ${vecStr(e.vector_after)}</span>`;
+  tip.style.display = "block";
+  tip.style.left = Math.min(ev.clientX + 14, innerWidth - 400) + "px";
+  tip.style.top = ev.clientY + 14 + "px";
+});
+$("diagram").addEventListener("mouseleave", () => $("tip").style.display = "none");
+$("diagram").addEventListener("click", ev => { const g = ev.target.closest(".ev"); if (g) pick(g.dataset.id); });
+
+function pick(id) {
+  const e = byId.get(id); if (!e) return;
+  userPicked = true; pendingPair = null;   // seleção manual tem prioridade sobre a automática
+  if (!selA || (selA && selB)) { selA = e; selB = null; }
+  else if (e.id === selA.id) { selA = null; }
+  else selB = e;
+  renderAll();
+}
+function select(a, b) {
+  selA = byId.get(a) || null; selB = byId.get(b) || null; scrollToSel = true; renderAll();
+  $("diagramWrap").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function clearSel() { selA = selB = null; renderAll(); }
+
+// ------------------------------------------------------------------ causalidade
+function annLabel(e) {
+  if (!annValid()) return "";
+  const k = Object.entries(ann.labels || {}).find(([, id]) => id === e.id);
+  return k ? ` <b>(${esc(k[0])})</b>` : "";
+}
+
+function describe(e) {
+  let m = "";
+  if (e.type === "send") m = ` ${esc(e.msg_id)} → ${e.to.map(t => "P" + t).join(",")}`;
+  if (e.type === "receive") m = ` ${esc(e.msg_id)} ← P${e.sender}`;
+  return `<span class="mono">${esc(e.id)}</span>${annLabel(e)} · ${TYPE_PT[e.type]}${m} · <span class="mono">L=${e.lamport_after} V=${vecStr(e.vector_after)}</span>`;
+}
+
+function vecOwn(v, i) {
+  return "[" + v.map((x, k) => k === i - 1 ? `<span class="own">${x}</span>` : x).join(",") + "]";
+}
+
+// mostra a regra aplicada no evento com os números reais e confere com o registrado
+function calcHtml(e, tag) {
+  const i = e.process, lb = e.lamport_before, la = e.lamport_after, vb = e.vector_before, va = e.vector_after;
+  let rule, lam, vec, extra = "", expL, expV;
+  if (e.type === "receive") {
+    const lm = e.msg_lamport, vm = e.msg_vector || vb;
+    const mx = Math.max(lb, lm);
+    expL = mx + 1;
+    const merged = vb.map((x, k) => Math.max(x, vm[k]));
+    expV = merged.slice(); expV[i - 1] += 1;
+    rule = `Recebimento: L<sub>i</sub> = max(L<sub>i</sub>, L<sub>m</sub>) + 1 · V<sub>i</sub>[k] = max(V<sub>i</sub>[k], V<sub>m</sub>[k]) ∀k, depois V<sub>i</sub>[i] + 1`;
+    lam = `L<sub>${i}</sub> = max(L<sub>${i}</sub>=${lb}, L<sub>m</sub>=${lm}) + 1 = ${mx} + 1 = <b>${expL}</b>`;
+    const mergedHtml = "[" + merged.map((x, k) => vm[k] > vb[k] ? `<span class="take" title="veio da mensagem">${x}</span>` : x).join(",") + "]";
+    const vmHtml = "[" + vm.map((x, k) => vm[k] > vb[k] ? `<span class="take">${x}</span>` : x).join(",") + "]";
+    vec = `V<sub>${i}</sub> = max(${vecStr(vb)}, V<sub>m</sub>=${vmHtml}) = ${mergedHtml} → V<sub>${i}</sub>[${i}] + 1 → <b>${vecOwn(expV, i)}</b>`;
+    extra = `<div class="msg muted">mensagem <span class="mono">${esc(e.msg_id)}</span> de P${e.sender} trouxe L<sub>m</sub> = ${lm} e V<sub>m</sub> = ${vecStr(vm)}
+      · componentes em <span class="take">vermelho</span> vieram da mensagem</div>`;
+  } else {
+    expL = lb + 1;
+    expV = vb.slice(); expV[i - 1] += 1;
+    rule = e.type === "send"
+      ? `Envio: L<sub>i</sub> = L<sub>i</sub> + 1 · V<sub>i</sub>[i] = V<sub>i</sub>[i] + 1 · o timestamp atualizado vai junto da mensagem`
+      : `Evento interno: L<sub>i</sub> = L<sub>i</sub> + 1 · V<sub>i</sub>[i] = V<sub>i</sub>[i] + 1`;
+    lam = `L<sub>${i}</sub> = ${lb} + 1 = <b>${expL}</b>`;
+    vec = `V<sub>${i}</sub> = ${vecStr(vb)} → V<sub>${i}</sub>[${i}] + 1 → <b>${vecOwn(expV, i)}</b>`;
+    if (e.type === "send") extra = `<div class="msg">mensagem <span class="mono">${esc(e.msg_id)}</span> leva
+      <b class="mono">L<sub>m</sub> = ${la}</b>, <b class="mono">V<sub>m</sub> = ${vecStr(va)}</b> → ${(e.to || []).map(t => "P" + t).join(", ")}${e.multicast ? " (multicast)" : ""}</div>`;
+  }
+  const ok = expL === la && vecStr(expV) === vecStr(va);
+  return `<div class="calc">
+    <div class="calc-h"><b>${tag}</b><span>Cálculo do evento <span class="mono">${esc(e.id)}</span> · P${i} · ${TYPE_PT[e.type]}</span>
+      <span class="${ok ? "ok" : "bad"}" style="margin-left:auto">${ok ? "✓ confere com o registrado" : "✗ difere do registrado"}</span></div>
+    <div class="rule">${rule}</div>
+    <div class="row"><span class="k">Lamport</span>${lam}</div>
+    <div class="row"><span class="k">Vetorial</span>${vec}</div>${extra}</div>`;
+}
+
+function pairFor(a, b) {
+  if (!annValid()) return null;
+  return (ann.pairs || []).find(p => (p.a === a.id && p.b === b.id) || (p.a === b.id && p.b === a.id)) || null;
+}
+
+function renderCausal() {
+  const el = $("causal");
+  if (!selA) { el.innerHTML = HELP; return; }
+  let h = `<div class="sel"><span class="tag">A</span><span>${describe(selA)}</span>
+           <span class="tag">B</span><span>${selB ? describe(selB) : '<span class="muted">clique em outro evento</span>'}</span></div>`;
+  if (!selB) {
+    const past = events.filter(e => relationTo(e) === "past").length;
+    const fut = events.filter(e => relationTo(e) === "future").length;
+    const conc = events.filter(e => relationTo(e) === "conc").length;
+    h += `<p style="margin:0">Em relação a A: <b style="color:var(--past)">${past}</b> eventos no passado causal,
+          <b style="color:var(--future)">${fut}</b> no futuro causal e <b style="color:var(--conc)">${conc}</b> concorrentes.</p>
+          <div class="calcs">${calcHtml(selA, "A")}</div>`;
+    el.innerHTML = h; return;
+  }
+  const pn = pairFor(selA, selB);
+  if (pn) h += `<div class="pairnote"><b>${esc(pn.label)}</b> — ${esc(pn.text || "")}</div>`;
+  const a = selA.vector_after, b = selB.vector_after, rel = vecRel(a, b);
+  const La = selA.lamport_after, Lb = selB.lamport_after;
+  const cells = a.map((x, k) => {
+    const cls = x < b[k] ? "lt" : x > b[k] ? "gt" : "";
+    return `<td class="${cls}">${x} ${x < b[k] ? "&lt;" : x > b[k] ? "&gt;" : "="} ${b[k]}</td>`;
+  }).join("");
+  const lamCmp = La < Lb ? "L(A) &lt; L(B)" : La > Lb ? "L(A) &gt; L(B)" : "L(A) = L(B)";
+  if (rel === "before" || rel === "after") {
+    const [x, y] = rel === "before" ? ["A", "B"] : ["B", "A"];
+    h += `<div class="verdict hb"><b>${x} → ${y}</b> — ${x} aconteceu antes de ${y}.<br>
+      V(${x}) &lt; V(${y}): todos os componentes são ≤ e ao menos um é estritamente menor.
+      Pela condição de relógio, também vale L(${x}) &lt; L(${y}) — aqui ${lamCmp}.</div>`;
+  } else if (rel === "concurrent") {
+    h += `<div class="verdict cc"><b>A ∥ B</b> — eventos concorrentes (nenhum causou o outro).<br>
+      Há um componente em que V(A) é maior e outro em que V(B) é maior, então os vetores são incomparáveis.
+      ${La !== Lb ? `Note que o relógio de Lamport ainda os ordena (${lamCmp}): o relógio escalar <b>não</b> distingue concorrência de causalidade.` :
+      "Os valores de Lamport coincidem, o que só é possível entre eventos concorrentes."}</div>`;
+  } else {
+    h += `<div class="verdict eq"><b>Mesmo vetor</b> — A e B são o mesmo evento.</div>`;
+  }
+  h += `<table class="cmp"><tr><th>k</th>${a.map((_, k) => `<th>P${k + 1}</th>`).join("")}<th>Lamport</th></tr>
+        <tr><th>V(A)[k] vs V(B)[k]</th>${cells}<td>${La} vs ${Lb}</td></tr></table>
+        <div class="calcs both">${calcHtml(selA, "A")}${calcHtml(selB, "B")}</div>`;
+  el.innerHTML = h;
+}
+
+// ------------------------------------------------------------------ validação
+async function runValidation() {
+  let r;
+  try { r = await api("/api/validate"); } catch (err) { $("validation").textContent = "erro: " + err.message; return; }
+  lastValidatedCount = events.length;
+  $("valTime").textContent = "· " + new Date().toLocaleTimeString("pt-BR");
+  const mark = ok => ok ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>';
+  const list = arr => arr.length ? `<ul class="mono" style="margin:4px 0 0;padding-left:16px;color:#b91c1c">${arr.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const fmt = n => n.toLocaleString("pt-BR");
+  $("validation").classList.remove("muted");
+  $("validation").innerHTML = `
+    <ul class="checks">
+      <li>${mark(!r.rule_violations_count)}<div>Regras de atualização refeitas evento a evento (Lamport e vetorial, incl. continuidade antes/depois)
+        — <b>${fmt(r.events_checked)}</b> eventos${list(r.rule_violations)}</div></li>
+      <li>${mark(!r.vector_violations.length && !r.duplicate_vectors)}<div><b>a → b ⇔ V(a) &lt; V(b)</b> em todos os <b>${fmt(r.pairs_total)}</b> pares
+        (→ reconstruído só pela ordem local + pares envio/recebimento)${list(r.vector_violations)}</div></li>
+      <li>${mark(!r.lamport_violations.length)}<div><b>a → b ⇒ L(a) &lt; L(b)</b> (condição de relógio de Lamport)${list(r.lamport_violations)}</div></li>
+    </ul>
+    <div class="stats">
+      <div><div class="v">${fmt(r.pairs_causal)}</div><div class="k">pares causalmente ordenados</div></div>
+      <div><div class="v">${fmt(r.pairs_concurrent)}</div><div class="k">pares concorrentes</div></div>
+      <div><div class="v">${fmt(r.pairs_concurrent_with_lamport_lt)}</div><div class="k">concorrentes com L(a) &lt; L(b)</div></div>
+    </div>
+    <p class="muted" style="margin:0 0 8px">Os pares da última coluna mostram que a recíproca não vale para Lamport:
+      L(a) &lt; L(b) não implica a → b. Exemplos (clique para comparar):</p>
+    <div class="examples">${r.concurrent_examples.map(x =>
+      `<button onclick="select('${esc(x.a)}','${esc(x.b)}')">${esc(x.a)} (L=${x.L_a}) ∥ ${esc(x.b)} (L=${x.L_b})</button>`).join("") || '<span class="muted">nenhum ainda</span>'}</div>
+    ${r.events_pending ? `<p class="muted" style="margin:6px 0 0">${r.events_pending} evento(s) aguardando o envio correspondente chegar ao monitor (não contabilizados).</p>` : ""}`;
+}
+
+// ------------------------------------------------------------------ saída estilo terminal
+// mesmo formato de log_event() em process/app.py
+function logParts(e) {
+  const peer = e.type === "send" ? "→ " + (e.to || []).map(t => "P" + t).join(",")
+             : e.type === "receive" ? `← P${e.sender}` : "";
+  const msg = e.msg_id ? `msg=${e.msg_id} ${peer}` : "";
+  return {
+    prefix: `[P${e.process}]`,
+    seq: ` #${String(e.seq).padEnd(4)} `,
+    type: TYPE_LOG[e.type].padEnd(11),
+    rest: ` ${msg.padEnd(22)} L: ${String(e.lamport_before).padStart(3)} → ${String(e.lamport_after).padEnd(3)}  ` +
+          `V: ${vecStr(e.vector_before)} → ${vecStr(e.vector_after)}  "${e.content}"`,
+  };
+}
+
+function renderTerm() {
+  const el = $("term");
+  if (isPres()) return;  // painel oculto no modo apresentação
+  const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
+  const lines = events.slice(-60).map(e => {
+    const p = logParts(e);
+    return `<span style="color:${TERM_PALETTE[(e.process - 1) % TERM_PALETTE.length]};font-weight:700">${esc(p.prefix)}</span>${esc(p.seq)}` +
+           `<span style="color:${TYPE_LOG_COLOR[e.type]}">${esc(p.type)}</span>${esc(p.rest)}`;
+  });
+  el.innerHTML = lines.join("\n") || '<span style="color:#64748b">aguardando eventos…</span>';
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+// ------------------------------------------------------------------ tabela
+function renderTable() {
+  const fp = +$("fProc").value || 0, ft = $("fType").value;
+  const rows = [];
+  for (let i = events.length - 1; i >= 0 && rows.length < 400; i--) {
+    const e = events[i];
+    if (fp && e.process !== fp) continue;
+    if (ft && e.type !== ft) continue;
+    let msg = "";
+    if (e.type === "send") msg = `${esc(e.msg_id)} → ${e.to.map(t => "P" + t).join(", ")}${e.multicast ? " <span class='muted'>(multicast)</span>" : ""}`;
+    if (e.type === "receive") msg = `${esc(e.msg_id)} ← P${e.sender} <span class="muted mono">L<sub>m</sub>=${e.msg_lamport}</span>`;
+    const cls = selA && e.id === selA.id ? "selA" : selB && e.id === selB.id ? "selB" : "";
+    rows.push(`<tr class="${cls}" onclick="scrollToSel = true; pick('${esc(e.id)}')">
+      <td class="mono">${esc(e.id)}</td>
+      <td><span class="dot" style="background:${color(e.process)}"></span> P${e.process}</td>
+      <td><span class="type ${e.type}">${TYPE_PT[e.type]}</span></td>
+      <td>${msg || '<span class="muted">—</span>'}</td>
+      <td class="content" title="${esc(e.content)}">${esc(e.content)}</td>
+      <td class="mono">${e.lamport_before} → <b>${e.lamport_after}</b></td>
+      <td>${vecHtml(e.vector_before)}</td>
+      <td>${vecHtml(e.vector_after, e.vector_before)}</td></tr>`);
+  }
+  $("rows").innerHTML = rows.join("");
+  $("evCount").textContent = `${events.length} eventos registrados`;
+}
+
+function renderAll() { renderDiagram(); renderCausal(); renderTerm(); renderTable(); renderDemoBar(); }
+$("showVec").onchange = renderDiagram;
+$("fProc").onchange = $("fType").onchange = renderTable;
+
+try { applyPres(localStorage.getItem("presMode") === "1"); } catch (_) {}
+loadSpeed();
+pollProcs().then(pollEvents).then(() => { pollAnn(); if (events.length) runValidation(); });
+setInterval(pollEvents, 1000);
+setInterval(pollProcs, 1500);
+setInterval(pollAnn, 700);
+setInterval(loadSpeed, 10000);
+setInterval(() => { if (events.length && events.length !== lastValidatedCount) runValidation(); }, 5000);
+</script>
+</body>
+</html>

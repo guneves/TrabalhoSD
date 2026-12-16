@@ -1,0 +1,86 @@
+# Gerado por scripts/gerar_compose.py — cada processo é um contêiner isolado.
+# A comunicação entre eles é exclusivamente HTTP pela rede 'sdnet'.
+
+x-process: &process
+  build: ./process
+  image: logical-clocks-process
+  networks: [sdnet]
+  restart: unless-stopped
+
+services:
+  p1:
+    <<: *process
+    container_name: p1
+    hostname: p1
+    environment:
+      PROCESS_ID: 1
+      N_PROCESSES: 3
+      PEERS: "1=http://p1:8000,2=http://p2:8000,3=http://p3:8000"
+      MONITOR_URL: http://monitor:8080
+      AUTO: "true"
+      EVENT_INTERVAL_MIN: "1.0"
+      EVENT_INTERVAL_MAX: "3.0"
+      NET_DELAY_MIN: "0.2"
+      NET_DELAY_MAX: "2.5"
+      PROC_DELAY_MIN: "0.0"
+      PROC_DELAY_MAX: "0.8"
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
+    ports:
+      - "9001:8000"
+
+  p2:
+    <<: *process
+    container_name: p2
+    hostname: p2
+    environment:
+      PROCESS_ID: 2
+      N_PROCESSES: 3
+      PEERS: "1=http://p1:8000,2=http://p2:8000,3=http://p3:8000"
+      MONITOR_URL: http://monitor:8080
+      AUTO: "true"
+      EVENT_INTERVAL_MIN: "1.0"
+      EVENT_INTERVAL_MAX: "3.0"
+      NET_DELAY_MIN: "0.2"
+      NET_DELAY_MAX: "2.5"
+      PROC_DELAY_MIN: "0.0"
+      PROC_DELAY_MAX: "0.8"
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
+    ports:
+      - "9002:8000"
+
+  p3:
+    <<: *process
+    container_name: p3
+    hostname: p3
+    environment:
+      PROCESS_ID: 3
+      N_PROCESSES: 3
+      PEERS: "1=http://p1:8000,2=http://p2:8000,3=http://p3:8000"
+      MONITOR_URL: http://monitor:8080
+      AUTO: "true"
+      EVENT_INTERVAL_MIN: "1.0"
+      EVENT_INTERVAL_MAX: "3.0"
+      NET_DELAY_MIN: "0.2"
+      NET_DELAY_MAX: "2.5"
+      PROC_DELAY_MIN: "0.0"
+      PROC_DELAY_MAX: "0.8"
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
+    ports:
+      - "9003:8000"
+
+  monitor:
+    build:
+      context: .  # raiz: a imagem inclui o código dos processos para a página /codigo
+      dockerfile: monitor/Dockerfile
+    image: logical-clocks-monitor
+    container_name: monitor
+    hostname: monitor
+    networks: [sdnet]
+    restart: unless-stopped
+    environment:
+      PROCESSES: "1=http://p1:8000,2=http://p2:8000,3=http://p3:8000"
+    ports:
+      - "8080:8080"
+
+networks:
+  sdnet:

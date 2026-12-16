@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Código · Relógios Lógicos</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb;
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    --fs: 15px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink);
+         display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 19px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  button, a.btn { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 6px; cursor: pointer;
+                  border: 1px solid #d1d5db; background: #fff; color: var(--ink); text-decoration: none; }
+  button:hover, a.btn:hover { background: #f3f4f6; }
+  nav { display: flex; gap: 6px; padding: 10px 24px 0; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  nav button { border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; padding: 9px 16px; font-size: 14px;
+               color: var(--muted); background: transparent; position: relative; top: 1px; }
+  nav button .n { display: inline-block; min-width: 20px; height: 20px; line-height: 20px; border-radius: 99px; background: #e5e7eb;
+                  color: #374151; font-size: 11.5px; text-align: center; margin-right: 6px; font-weight: 700; }
+  nav button.active { background: var(--bg); color: var(--ink); border-color: var(--line); font-weight: 650; }
+  nav button.active .n { background: var(--ink); color: #fff; }
+  .wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 18px; padding: 16px 24px 20px; }
+  @media (max-width: 1100px) { .wrap { grid-template-columns: 1fr; } }
+
+  .codecard { background: var(--card); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
+  .codehead { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .codehead .file { font-family: var(--mono); color: var(--ink); font-weight: 600; }
+  #code { flex: 1; min-height: 0; overflow: auto; position: relative; font: var(--fs)/1.6 var(--mono); padding: 8px 0 40vh; }
+  .ln { display: flex; white-space: pre; padding-right: 16px; position: relative; }
+  .ln .no { flex: 0 0 auto; width: 4.2em; padding-right: 1em; text-align: right; color: #b6bcc6; user-select: none; }
+  .ln .src { flex: 1; }
+  .ln.blk { background: #fffbeb; }
+  .ln.blk .no { color: #a16207; border-right: 3px solid #f59e0b; }
+  .ln.strong { background: #fde68a; }
+  .ln.strong .no { color: #92400e; font-weight: 700; border-right-color: #d97706; }
+  .ln.flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { 0% { background: #fca5a5; } 100% { } }
+  .ln .chip { position: sticky; right: 10px; margin-left: auto; align-self: center; font: 600 11.5px/1 system-ui, sans-serif;
+              background: #111827; color: #fff; border-radius: 99px; padding: 4px 9px; white-space: nowrap; }
+
+  /* realce de sintaxe */
+  .kw { color: #7c3aed; font-weight: 600; }
+  .con { color: #b45309; font-weight: 600; }
+  .fn { color: #2563eb; font-weight: 700; }
+  .bi { color: #0f766e; }
+  .str { color: #15803d; }
+  .com { color: #9ca3af; font-style: italic; }
+  .num { color: #c2410c; }
+  .dec { color: #db2777; font-weight: 600; }
+
+  aside { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; overflow: auto; min-height: 0; }
+  aside h2 { font-size: 18px; margin: 0 0 12px; }
+  .rule { background: #111827; color: #f9fafb; border-radius: 8px; padding: 12px 14px; font: 15px/1.7 var(--mono); margin-bottom: 14px; }
+  .rule .lbl { display: block; font: 600 11.5px/1.4 system-ui, sans-serif; color: #9ca3af; text-transform: uppercase; letter-spacing: .05em; margin-top: 6px; }
+  .rule .lbl:first-child { margin-top: 0; }
+  .rule sub { font-size: .7em; }
+  aside ul { padding-left: 18px; margin: 0 0 14px; }
+  aside li { margin-bottom: 7px; }
+  aside h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 8px; }
+  .keylines { list-style: none; padding: 0; }
+  .keylines li { margin-bottom: 6px; }
+  .keylines a { display: block; text-decoration: none; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; background: #fafafa; }
+  .keylines a:hover { border-color: #f59e0b; background: #fffbeb; }
+  .keylines .no { font: 700 12px var(--mono); color: #92400e; margin-right: 6px; }
+  .keylines code { font: 12.5px var(--mono); white-space: pre-wrap; word-break: break-word; }
+  code { font-family: var(--mono); font-size: .92em; background: #f3f4f6; border-radius: 4px; padding: 0 4px; }
+  .err { color: #b91c1c; padding: 20px; font-family: system-ui, sans-serif; white-space: normal; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Onde as regras vivem no código</h1>
+    <div class="sub">código-fonte real dos processos (<span class="mono">process/clocks.py</span> e <span class="mono">process/app.py</span>) · trechos localizados pelo nome</div>
+  </div>
+  <div class="spacer"></div>
+  <span class="hint">← → troca de aba</span>
+  <button onclick="setFs(-1)" title="diminuir fonte">A−</button>
+  <button onclick="setFs(+1)" title="aumentar fonte">A+</button>
+  <a class="btn" href="/">← Painel</a>
+</header>
+<nav id="tabs"></nav>
+<div class="wrap">
+  <div class="codecard">
+    <div class="codehead"><span class="file" id="fileName"></span><span id="fileInfo"></span></div>
+    <div id="code"></div>
+  </div>
+  <aside id="note"></aside>
+</div>
+
+<script>
+const TABS = [
+  {
+    title: "Lamport (clocks.py)", file: "clocks.py",
+    blocks: [{ re: /^class LamportClock\b/, chip: "LamportClock" }],
+    strong: [/self\.value = self\.value \+ 1/, /self\.value = max\(self\.value, lm\) \+ 1/],
+    note: `<h2>Relógio escalar de Lamport</h2>
+      <div class="rule"><span class="lbl">evento interno ou envio</span>L<sub>i</sub> ← L<sub>i</sub> + 1
+        <span class="lbl">recebimento de m com L<sub>m</sub></span>L<sub>i</sub> ← max(L<sub>i</sub>, L<sub>m</sub>) + 1</div>
+      <ul>
+        <li><code>tick()</code> é chamado <b>antes</b> de registrar um evento interno ou um envio — o incremento precede o evento, como exige a especificação.</li>
+        <li><code>receive(lm)</code> recebe o timestamp que chegou <b>no corpo da mensagem</b> e aplica o <code>max</code> + 1.</li>
+        <li>Os dois métodos devolvem <b>(antes, depois)</b>: é isso que aparece nos logs e no painel.</li>
+        <li>Garante a condição de relógio <b>a → b ⇒ L(a) &lt; L(b)</b>, mas não a recíproca: L(a) &lt; L(b) não prova causalidade.</li>
+      </ul>`,
+  },
+  {
+    title: "Vetorial (clocks.py)", file: "clocks.py",
+    blocks: [{ re: /^class VectorClock\b/, chip: "VectorClock" }],
+    strong: [/self\.v\[self\.i\] \+= 1/, /self\.v\[k\] = max\(self\.v\[k\], vm\[k\]\)/],
+    note: `<h2>Relógio vetorial</h2>
+      <div class="rule"><span class="lbl">evento interno ou envio</span>V<sub>i</sub>[i] ← V<sub>i</sub>[i] + 1
+        <span class="lbl">recebimento de m com V<sub>m</sub></span>V<sub>i</sub>[k] ← max(V<sub>i</sub>[k], V<sub>m</sub>[k]) ∀k<br>V<sub>i</sub>[i] ← V<sub>i</sub>[i] + 1</div>
+      <ul>
+        <li><code>self.i</code> é a posição do processo no vetor (P1 → índice 0, P2 → 1, …).</li>
+        <li>A mesclagem <b>componente a componente</b> propaga para o receptor tudo o que o remetente já sabia — é assim que a causalidade transitiva aparece.</li>
+        <li>Só depois da mesclagem o processo incrementa a <b>própria</b> posição.</li>
+        <li>Retorna cópias (<code>list(self.v)</code>) para que o registro "antes/depois" não mude depois.</li>
+        <li>Captura exatamente a causalidade: <b>a → b ⇔ V(a) &lt; V(b)</b>; vetores incomparáveis ⇒ <b>a ∥ b</b>.</li>
+      </ul>`,
+  },
+  {
+    title: "Envio: timestamp na mensagem (app.py)", file: "app.py",
+    blocks: [{ re: /^\s*async def send\(/, chip: "Node.send" }, { re: /^\s*async def _deliver\(/, chip: "Node._deliver" }],
+    strong: [/lamport\.tick\(\)/, /vector\.tick\(\)/, /message = \{/, /"lamport": la/, /self\._deliver\(/, /json=message/, /async with self\.lock/],
+    note: `<h2>Envio: o relógio viaja com a mensagem</h2>
+      <div class="rule"><span class="lbl">send(m) no processo i</span>L<sub>i</sub> ← L<sub>i</sub> + 1 ; V<sub>i</sub>[i] ← V<sub>i</sub>[i] + 1
+        <span class="lbl">acoplamento</span>m.lamport = L<sub>i</sub> ; m.vector = V<sub>i</sub></div>
+      <ul>
+        <li>Tudo acontece dentro de <code>async with self.lock</code>: incremento e registro do evento são <b>atômicos</b>, mesmo com mensagens chegando ao mesmo tempo.</li>
+        <li>O timestamp já incrementado (<code>la</code>, <code>va</code>) é colocado no <b>corpo JSON</b> da mensagem — é o acoplamento relógio ↔ mensagem.</li>
+        <li><b>Multicast = um único evento de envio</b>: a mesma mensagem (mesmo timestamp) segue para cada destino.</li>
+        <li><code>_deliver</code> espera o atraso de rede simulado e faz <code>POST /message</code> no destinatário por HTTP — não há memória compartilhada.</li>
+      </ul>`,
+  },
+  {
+    title: "Recebimento: atualização (app.py)", file: "app.py",
+    blocks: [{ re: /^@app\.post\("\/message"/, chip: "POST /message" }, { re: /^\s*async def receive\(/, chip: "Node.receive" }],
+    strong: [/node\.receive\(/, /lamport\.receive\(/, /vector\.receive\(/, /async with self\.lock/, /msg_lamport=/],
+    note: `<h2>Recebimento: atualização dos relógios</h2>
+      <div class="rule"><span class="lbl">receive(m) no processo i</span>L<sub>i</sub> ← max(L<sub>i</sub>, L<sub>m</sub>) + 1
+        <span class="lbl"></span>V<sub>i</sub>[k] ← max(V<sub>i</sub>[k], V<sub>m</sub>[k]) ∀k<br>V<sub>i</sub>[i] ← V<sub>i</sub>[i] + 1</div>
+      <ul>
+        <li><code>POST /message</code> responde <b>202</b> na hora e só agenda o processamento: a comunicação é <b>assíncrona</b>.</li>
+        <li><code>receive()</code> aplica um atraso de processamento e, sob o lock, chama <code>lamport.receive(L<sub>m</sub>)</code> e <code>vector.receive(V<sub>m</sub>)</code> com os valores que vieram na mensagem.</li>
+        <li>O evento registra o estado antes/depois e também <code>L<sub>m</sub></code>/<code>V<sub>m</sub></code> — o painel refaz a conta e confere.</li>
+        <li>Mensagens de uma execução anterior (geração diferente) são descartadas.</li>
+      </ul>`,
+  },
+];
+
+const KW = new Set("def class return if elif else for in while async await with import from as try except raise not and or is lambda yield pass continue break global nonlocal finally del assert".split(" "));
+const CONST = new Set(["None", "True", "False"]);
+const BUILTIN = new Set("max min len list range print int float str dict set tuple sorted all any zip sum isinstance super self".split(" "));
+const TOKEN = /("""[\s\S]*?"""|'''[\s\S]*?'''|[rbfuRBFU]{0,2}"(?:\\.|[^"\\\n])*"|[rbfuRBFU]{0,2}'(?:\\.|[^'\\\n])*'|#[^\n]*|@[A-Za-z_][\w.]*|\b\d+(?:\.\d+)?\b|[A-Za-z_]\w*|\n|[^\S\n]+|.)/g;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sources = {};
+let current = 0;
+
+function highlight(src) {
+  const lines = [""];
+  let prev = "";
+  for (const m of src.matchAll(TOKEN)) {
+    const t = m[0];
+    if (t === "\n") { lines.push(""); continue; }
+    let cls = null;
+    if (/^[rbfuRBFU]{0,2}["']/.test(t) && /["']$/.test(t) && t.length > 1) cls = "str";
+    else if (t[0] === "#") cls = "com";
+    else if (t[0] === "@") cls = "dec";
+    else if (/^\d/.test(t)) cls = "num";
+    else if (/^[A-Za-z_]/.test(t)) cls = KW.has(t) ? "kw" : CONST.has(t) ? "con" : (prev === "def" || prev === "class") ? "fn" : BUILTIN.has(t) ? "bi" : null;
+    if (/^[A-Za-z_]/.test(t) && cls !== "str") prev = t; else if (!/^\s+$/.test(t)) prev = "";
+    t.split("\n").forEach((part, idx) => {
+      if (idx > 0) lines.push("");
+      if (part) lines[lines.length - 1] += cls ? `<span class="${cls}">${esc(part)}</span>` : esc(part);
+    });
+  }
+  return lines;
+}
+
+const indentOf = s => s.match(/^\s*/)[0].length;
+
+// localiza um bloco (classe, método ou rota) pelo nome e devolve [início, fim] (0-based, inclusivo)
+function findBlock(lines, re) {
+  const s = lines.findIndex(l => re.test(l));
+  if (s < 0) return null;
+  const ind = indentOf(lines[s]);
+  let e = s + 1;
+  // decoradores seguidos do def/class no mesmo nível
+  while (e < lines.length && indentOf(lines[e]) === ind && /^\s*@/.test(lines[e - 1]) && /^\s*(@|def |async def |class )/.test(lines[e])) e++;
+  while (e < lines.length && (lines[e].trim() === "" || indentOf(lines[e]) > ind)) e++;
+  while (e > s + 1 && lines[e - 1].trim() === "") e--;
+  return [s, e - 1];
+}
+
+async function loadSource(file) {
+  if (sources[file] !== undefined) return sources[file];
+  const r = await fetch(`/api/source/${file}`);
+  if (!r.ok) throw new Error(`GET /api/source/${file} → ${r.status}`);
+  sources[file] = (await r.text()).replace(/\r\n/g, "\n");
+  return sources[file];
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = TABS.map((t, i) =>
+    `<button class="${i === current ? "active" : ""}" onclick="show(${i})"><span class="n">${i + 1}</span>${esc(t.title)}</button>`).join("");
+}
+
+async function show(i) {
+  current = (i + TABS.length) % TABS.length;
+  const tab = TABS[current];
+  renderTabs();
+  const url = new URL(location.href);
+  url.searchParams.set("tab", current + 1);
+  history.replaceState(null, "", url);
+  $("fileName").textContent = "process/" + tab.file;
+  $("note").innerHTML = tab.note;
+  let src;
+  try { src = await loadSource(tab.file); }
+  catch (err) {
+    $("code").innerHTML = `<div class="err">Não foi possível carregar o código-fonte (${esc(err.message)}).<br>
+      Reconstrua o monitor: <code>docker compose up -d --build monitor</code>.</div>`;
+    return;
+  }
+  if (TABS[current] !== tab) return;  // outra aba foi aberta enquanto carregava
+  const raw = src.split("\n");
+  const html = highlight(src);
+  const cls = new Array(raw.length).fill("");
+  const chips = {};
+  const ranges = [];
+  for (const b of tab.blocks) {
+    const r = findBlock(raw, b.re);
+    if (!r) continue;
+    ranges.push(r);
+    chips[r[0]] = b.chip;
+    for (let k = r[0]; k <= r[1]; k++) cls[k] = "blk";
+  }
+  const strongLines = [];
+  for (const [s, e] of ranges)
+    for (let k = s; k <= e; k++)
+      if (tab.strong.some(re => re.test(raw[k]))) { cls[k] = "blk strong"; strongLines.push(k); }
+
+  $("code").innerHTML = html.map((h, k) =>
+    `<div class="ln ${cls[k]}" id="L${k + 1}"><span class="no">${k + 1}</span><span class="src">${h || " "}</span>` +
+    `${chips[k] ? `<span class="chip">${esc(chips[k])}</span>` : ""}</div>`).join("");
+  $("fileInfo").textContent = `· ${raw.length} linhas · destaque: ` +
+    ranges.map(([s, e]) => `${s + 1}–${e + 1}`).join(", ");
+
+  strongLines.sort((a, b) => a - b);
+  $("note").innerHTML = tab.note + (strongLines.length ? `<h3>Linhas-chave (clique para ir)</h3><ul class="keylines">${
+    strongLines.map(k => `<li><a href="#L${k + 1}" onclick="goLine(${k + 1}); return false;"><span class="no">${k + 1}</span><code>${esc(raw[k].trim())}</code></a></li>`).join("")}</ul>` : "");
+
+  const first = ranges.length ? Math.min(...ranges.map(r => r[0])) : 0;
+  const el = $("L" + (first + 1));
+  $("code").scrollTop = el ? Math.max(0, el.offsetTop - 24) : 0;
+}
+
+function goLine(n) {
+  const el = $("L" + n);
+  if (!el) return;
+  $("code").scrollTo({ top: Math.max(0, el.offsetTop - $("code").clientHeight / 3), behavior: "smooth" });
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+
+function setFs(delta) {
+  const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs")) || 15;
+  const v = Math.min(26, Math.max(11, cur + delta));
+  document.documentElement.style.setProperty("--fs", v + "px");
+  try { localStorage.setItem("codeFs", v); } catch (_) {}
+}
+
+document.addEventListener("keydown", ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.key === "ArrowRight") { show(current + 1); ev.preventDefault(); }
+  else if (ev.key === "ArrowLeft") { show(current - 1); ev.preventDefault(); }
+  else if (/^[1-9]$/.test(ev.key) && +ev.key <= TABS.length) show(+ev.key - 1);
+  else if (ev.key === "+" || ev.key === "=") setFs(+1);
+  else if (ev.key === "-") setFs(-1);
+});
+
+try { const fs = localStorage.getItem("codeFs"); if (fs) document.documentElement.style.setProperty("--fs", fs + "px"); } catch (_) {}
+const start = parseInt(new URLSearchParams(location.search).get("tab"), 10);
+show(Number.isFinite(start) && start >= 1 && start <= TABS.length ? start - 1 : 0);
+</script>
+</body>
+</html>
