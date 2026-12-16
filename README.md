@@ -34,10 +34,6 @@ com P1..P5 (o código é genérico em `n`); depois `docker compose up -d --build
 
 **Logs em JSON:** `LOG_FORMAT=json docker compose up -d` (uma linha JSON por evento).
 
-**Antes de apresentar:** `python scripts/preparar_demo.py` sobe tudo, ensaia o cenário guiado
-conferindo os vetores de a, b, c, d e a validação, e deixa a execução zerada em velocidade lenta
-(`--abrir` também abre o painel e a página de código no navegador).
-
 ## Arquitetura
 
 ```
@@ -61,22 +57,6 @@ conferindo os vetores de a, b, c, d e a validação, e deixa a execução zerada
 - **Assincronia:** `POST /message` responde `202 Accepted` imediatamente; o recebimento é
   processado depois, em outra tarefa.
 
-### Estrutura
-
-```
-process/   clocks.py   regras de Lamport e vetorial (puro, testado)
-           app.py      microsserviço do processo (FastAPI + httpx)
-monitor/   app.py      coleta de eventos, API do painel, proxy de comandos
-           causality.py validação independente da causalidade
-           static/index.html  painel web
-           static/codigo.html página com o código-fonte e as regras destacadas
-tests/     test_clocks.py     testes unitários (regras e validador)
-           test_backend.py    testes de API (geração, reset, cenário guiado)
-scripts/   gerar_compose.py   gera o compose para N processos
-           preparar_demo.py   prepara e ensaia a demo em um comando
-apresentacao/  arquitetura.html, terminal.html e midia/ (capturas e vídeos dos slides)
-ROTEIRO.md     roteiro da apresentação, com falas, tempos e plano B
-```
 
 ## Eventos e relógios
 
